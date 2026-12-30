@@ -83,7 +83,6 @@
       <button class="ok" onclick="loadFromBin()">Sincronizar</button>
       <button onclick="exportAtual()">Exportar CSV</button>
       <button onclick="window.print()">PDF / Imprimir</button>
-      <button onclick="openConfig()">Configurações</button>
     </div>
   </header>
 
@@ -246,20 +245,9 @@
     </div>
   </dialog>
 
-  <dialog id="dlgConfig">
-    <h2 style="margin:0 0 8px;">Configuração JSONBin.io</h2>
-    <div class="grid-form">
-      <label>Bin ID<input id="cfgBinId" /></label>
-      <label>X-Master-Key<input id="cfgKey" type="password" placeholder="Cole sua chave aqui" /></label>
-    </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
-      <button onclick="dlgConfig.close()">Fechar</button>
-      <button class="primary" onclick="saveConfig()">Salvar e carregar</button>
-    </div>
-  </dialog>
-
   <script>
     const DEFAULT_BIN_ID = "6b34ed4d27a63f3294e2dafb";
+    const DEFAULT_MASTER_KEY = ""; // Opcional: preencha apenas se quiser chave fixa no código
     const STORAGE_CFG = "imobilizado_cfg_v1";
     let currentTab = "cadastro";
     let lastLookup = null;
@@ -275,7 +263,10 @@
 
     function getCfg() {
       const s = JSON.parse(localStorage.getItem(STORAGE_CFG) || "{}");
-      return { binId: (s.binId || DEFAULT_BIN_ID).trim(), masterKey: (s.masterKey || "").trim() };
+      return {
+        binId: (s.binId || DEFAULT_BIN_ID).trim(),
+        masterKey: (DEFAULT_MASTER_KEY || s.masterKey || "").trim()
+      };
     }
     function setStatus(msg) { document.getElementById("statusText").textContent = msg; }
     function fmtBRL(v) { return Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -299,7 +290,7 @@
 
     async function loadFromBin() {
       const cfg = getCfg();
-      if (!cfg.masterKey) { setStatus("Informe sua X-Master-Key em Configurações."); renderAll(); return; }
+      if (!cfg.masterKey) { setStatus("Chave JSONBin não configurada no código."); renderAll(); return; }
       setStatus("Sincronizando...");
       try {
         const res = await fetch(`https://api.jsonbin.io/v3/b/${cfg.binId}/latest`, { headers: { "X-Master-Key": cfg.masterKey } });
@@ -316,7 +307,7 @@
 
     async function saveToBin() {
       const cfg = getCfg();
-      if (!cfg.masterKey) { openConfig(); return; }
+      if (!cfg.masterKey) { setStatus("Chave JSONBin não configurada no código."); return; }
       state.atualizado_em = new Date().toISOString().slice(0, 10);
       setStatus("Salvando...");
       try {
@@ -659,12 +650,6 @@
     function downloadCSV(name, headers, rows) {
       const blob = new Blob(["\uFEFF" + [headers.join(";"), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
-    }
-
-    function openConfig() { const cfg = getCfg(); cfgBinId.value = cfg.binId; cfgKey.value = cfg.masterKey; dlgConfig.showModal(); }
-    function saveConfig() {
-      localStorage.setItem(STORAGE_CFG, JSON.stringify({ binId: cfgBinId.value.trim() || DEFAULT_BIN_ID, masterKey: cfgKey.value.trim() }));
-      dlgConfig.close(); loadFromBin();
     }
 
     loadFromBin();
