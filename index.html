@@ -59,8 +59,9 @@
     dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
     .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
     label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
-    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .chip { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 240px; overflow: auto; }
+    .chip { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; max-width: 100%; }
+    .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
     .hidden { display: none !important; }
     @media print {
       header, .tabs, .toolbar, .panel.no-print, .no-print { display: none !important; }
@@ -227,7 +228,8 @@
         <div id="listaCategorias" class="chip-list"></div>
       </div>
     </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:14px;">
+      <button class="danger" onclick="limparBaseCompleta()">Limpar toda a base</button>
       <button onclick="dlgCadastros.close()">Fechar</button>
     </div>
   </dialog>
@@ -235,7 +237,7 @@
   <dialog id="dlgImport">
     <h2 style="margin:0 0 8px;">Importar Bens (CSV / TSV / Colar do Excel)</h2>
     <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">
-      Colunas: <code>LOJA</code>, <code>DESCRIÇÃO</code>, <code>Nº TOMBAMENTO</code>, <code>LOCALIZAÇÃO DO BEM</code>, <code>VALOR DE AQUISIÇÃO</code>, <code>CATEGORIA</code>.
+      Colunas: <code>LOJA</code>, <code>DESCRIÇÃO</code>, <code>Nº TOMBAMENTO</code>, <code>LOCALIZAÇÃO DO BEM</code>, <code>VALOR DE AQUISIÇÃO</code>, <code>CATEGORIA</code>. Para <strong>.xlsx</strong>, salve como CSV UTF-8 ou copie as linhas direto do Excel.
     </p>
     <input type="file" id="importFile" accept=".csv,.tsv,.txt" onchange="readImportFile(event)" style="margin-bottom:10px;width:100%;" />
     <textarea id="importText" rows="8" style="width:100%;" placeholder="Cole aqui linhas do Excel ou CSV..."></textarea>
@@ -270,6 +272,9 @@
     }
     function setStatus(msg) { document.getElementById("statusText").textContent = msg; }
     function fmtBRL(v) { return Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function escHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
 
     function parseMoney(v) {
       if (typeof v === "number") return v;
@@ -324,20 +329,20 @@
     function fillSelects() {
       const atualLoja = lojaAtiva.value;
       const lojasArr = [...new Set([...state.lojas, ...state.itens.map(i => i.loja).filter(Boolean), ...state.contagens.map(c => c.loja).filter(Boolean)])];
-      lojaAtiva.innerHTML = '<option value="">Todas as lojas</option>' + lojasArr.map(l => `<option>${l}</option>`).join("");
+      lojaAtiva.innerHTML = '<option value="">Todas as lojas</option>' + lojasArr.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("");
       lojaAtiva.value = lojasArr.includes(atualLoja) ? atualLoja : (lojasArr[0] || "");
-      fLoja.innerHTML = lojasArr.map(l => `<option>${l}</option>`).join("");
+      fLoja.innerHTML = lojasArr.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("");
 
       const cats = [...new Set(state.categorias.filter(Boolean))];
       const fCatVal = cadFiltroCat.value;
-      cadFiltroCat.innerHTML = '<option value="">Todas as categorias</option><option value="__SEM__">Sem categoria</option>' + cats.map(c => `<option>${c}</option>`).join("");
+      cadFiltroCat.innerHTML = '<option value="">Todas as categorias</option><option value="__SEM__">Sem categoria</option>' + cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("");
       cadFiltroCat.value = fCatVal;
-      fCategoria.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option>${c}</option>`).join("");
-      invCatExtra.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option>${c}</option>`).join("");
+      fCategoria.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("");
+      invCatExtra.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("");
 
       const locs = [...new Set(state.itens.map(i => i.local).filter(Boolean))].sort();
       const fLocVal = cadFiltroLocal.value;
-      cadFiltroLocal.innerHTML = '<option value="">Todas as localizações</option>' + locs.map(l => `<option>${l}</option>`).join("");
+      cadFiltroLocal.innerHTML = '<option value="">Todas as localizações</option>' + locs.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("");
       cadFiltroLocal.value = fLocVal;
     }
 
@@ -365,15 +370,15 @@
         if (!i.categoria) semCat++;
         return `
           <tr>
-            <td>${i.loja || ""}</td>
-            <td><strong>${i.tombamento || ""}</strong></td>
-            <td>${i.descricao || ""}</td>
-            <td>${i.local || ""}</td>
-            <td>${i.categoria || "<span style='color:var(--muted)'>—</span>"}</td>
+            <td>${escHtml(i.loja)}</td>
+            <td><strong>${escHtml(i.tombamento)}</strong></td>
+            <td>${escHtml(i.descricao)}</td>
+            <td>${escHtml(i.local)}</td>
+            <td>${i.categoria ? escHtml(i.categoria) : "<span style='color:var(--muted)'>—</span>"}</td>
             <td class="num">${fmtBRL(i.valor)}</td>
             <td class="no-print" style="white-space:nowrap;">
               <button onclick='openForm(${JSON.stringify(i).replace(/'/g, "&apos;")})'>Editar</button>
-              <button class="danger" onclick="delItem('${i.id}')">Excluir</button>
+              <button class="danger" onclick="delItem('${escHtml(i.id)}')">Excluir</button>
             </td>
           </tr>
         `;
@@ -410,7 +415,7 @@
         invDesc.value = achado.descricao || "";
         lookupBox.className = "lookup-box lookup-ok";
         lookupBox.firstElementChild.innerHTML =
-          `<span class="pill p-ok">LOCALIZADO</span> <strong>${achado.descricao || ""}</strong> — Local: <strong>${achado.local || "—"}</strong> · Loja: <strong>${achado.loja || "—"}</strong> · Categoria: <strong>${achado.categoria || "—"}</strong>`;
+          `<span class="pill p-ok">LOCALIZADO</span> <strong>${escHtml(achado.descricao)}</strong> — Local: <strong>${escHtml(achado.local || "—")}</strong> · Loja: <strong>${escHtml(achado.loja || "—")}</strong> · Categoria: <strong>${escHtml(achado.categoria || "—")}</strong>`;
         extraNaoEncontrado.classList.add("hidden");
       } else {
         lookupBox.className = "lookup-box lookup-miss";
@@ -492,19 +497,19 @@
         somaQtd += Number(c.qtd || 0);
         if (c.encontrado) okCount++; else missCount++;
         const pill = c.encontrado ? `<span class="pill p-ok">Na base</span>` : `<span class="pill p-err">Não encontrado</span>`;
-        const btnPromover = !c.encontrado ? `<button onclick="promoverParaCadastro('${c.id}')">Cadastrar</button>` : "";
+        const btnPromover = !c.encontrado ? `<button onclick="promoverParaCadastro('${escHtml(c.id)}')">Cadastrar</button>` : "";
         return `
           <tr>
-            <td>${c.loja || ""}</td>
-            <td><strong>${c.tombamento || ""}</strong></td>
-            <td>${c.descricao || ""}</td>
-            <td>${c.local || "—"}</td>
-            <td>${c.categoria || "—"}</td>
+            <td>${escHtml(c.loja)}</td>
+            <td><strong>${escHtml(c.tombamento)}</strong></td>
+            <td>${escHtml(c.descricao)}</td>
+            <td>${escHtml(c.local || "—")}</td>
+            <td>${escHtml(c.categoria || "—")}</td>
             <td class="num"><strong>${Number(c.qtd || 0)}</strong></td>
             <td>${pill}</td>
             <td class="no-print" style="white-space:nowrap;">
               ${btnPromover}
-              <button class="danger" onclick="delContagem('${c.id}')">Excluir</button>
+              <button class="danger" onclick="delContagem('${escHtml(c.id)}')">Excluir</button>
             </td>
           </tr>
         `;
@@ -557,8 +562,8 @@
 
     function openCadastros() { renderCadastrosChips(); dlgCadastros.showModal(); }
     function renderCadastrosChips() {
-      listaLojas.innerHTML = state.lojas.map((l, i) => `<span class="chip">${l} <button onclick="remLoja(${i})">×</button></span>`).join("");
-      listaCategorias.innerHTML = state.categorias.map((c, i) => `<span class="chip">${c} <button onclick="remCat(${i})">×</button></span>`).join("");
+      listaLojas.innerHTML = state.lojas.map((l, i) => `<span class="chip"><span title="${escHtml(l)}">${escHtml(l)}</span> <button onclick="remLoja(${i})">×</button></span>`).join("");
+      listaCategorias.innerHTML = state.categorias.map((c, i) => `<span class="chip"><span title="${escHtml(c)}">${escHtml(c)}</span> <button onclick="remCat(${i})">×</button></span>`).join("");
     }
     async function addLoja() {
       const v = novaLoja.value.trim().toUpperCase();
@@ -566,19 +571,51 @@
       if (!state.lojas.includes(v)) state.lojas.push(v);
       novaLoja.value = ""; renderCadastrosChips(); renderAll(); await saveToBin();
     }
-    async function remLoja(i) { state.lojas.splice(i, 1); renderCadastrosChips(); renderAll(); await saveToBin(); }
+    async function remLoja(i) {
+      const alvo = state.lojas[i];
+      state.lojas.splice(i, 1);
+      if (alvo) {
+        state.itens = state.itens.filter(item => item.loja !== alvo);
+        state.contagens = state.contagens.filter(cnt => cnt.loja !== alvo);
+      }
+      if (!state.lojas.length) state.lojas = ["CALHAU"];
+      renderCadastrosChips(); renderAll(); await saveToBin();
+    }
     async function addCategoria() {
       const v = novaCategoria.value.trim();
       if (!v) return;
       if (!state.categorias.includes(v)) state.categorias.push(v);
       novaCategoria.value = ""; renderCadastrosChips(); renderAll(); await saveToBin();
     }
-    async function remCat(i) { state.categorias.splice(i, 1); renderCadastrosChips(); renderAll(); await saveToBin(); }
+    async function remCat(i) {
+      const alvo = state.categorias[i];
+      state.categorias.splice(i, 1);
+      if (alvo) {
+        state.itens.forEach(item => { if (item.categoria === alvo) item.categoria = ""; });
+        state.contagens.forEach(cnt => { if (cnt.categoria === alvo) cnt.categoria = ""; });
+      }
+      renderCadastrosChips(); renderAll(); await saveToBin();
+    }
+    async function limparBaseCompleta() {
+      if (!confirm("Apagar todas as lojas (deixando CALHAU), bens e contagens atuais?")) return;
+      state.lojas = ["CALHAU"];
+      state.itens = [];
+      state.contagens = [];
+      renderCadastrosChips();
+      renderAll();
+      await saveToBin();
+    }
 
     function openImport() { importText.value = ""; importFile.value = ""; dlgImport.showModal(); }
     function readImportFile(e) {
       const file = e.target.files[0];
       if (!file) return;
+      const nome = file.name.toLowerCase();
+      if (nome.endsWith(".xlsx") || nome.endsWith(".xls")) {
+        e.target.value = "";
+        alert("Arquivos .xlsx/.xls não são suportados diretamente. Salve como CSV UTF-8 no Excel ou copie as linhas e cole na caixa de texto.");
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => { importText.value = reader.result; };
       reader.readAsText(file, "utf-8");
@@ -593,9 +630,16 @@
       out.push(cur.trim());
       return out;
     }
+    function pareceBinario(texto) {
+      return texto.includes("[Content_Types].xml") || texto.includes("xl/workbook.xml") || texto.includes("\uFFFD");
+    }
     async function runImport() {
       const raw = importText.value.trim();
       if (!raw) return;
+      if (pareceBinario(raw)) {
+        alert("O conteúdo parece ser um arquivo Excel/ZIP binário. Exporte como CSV UTF-8 ou copie apenas as linhas da planilha.");
+        return;
+      }
       const lines = raw.split(/\r?\n/).filter(Boolean);
       const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(";") ? ";" : ",");
       const header = splitLine(lines[0], sep).map(h => h.toUpperCase());
