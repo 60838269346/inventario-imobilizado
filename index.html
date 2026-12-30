@@ -64,7 +64,8 @@
     .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 240px; overflow: auto; }
     .chip { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; max-width: 100%; }
     .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
-    .subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; justify-content: space-between; }
+    .subtabs-left { display: flex; flex-wrap: wrap; gap: 8px; }
     .hidden { display: none !important; }
     @media print {
       header, .tabs, .toolbar, .panel.no-print, .no-print { display: none !important; }
@@ -225,9 +226,18 @@
     </div>
 
     <div class="subtabs">
-      <button id="subEncontradosBtn" class="active-tab" onclick="setValidacaoTab('encontrados')">Encontrados</button>
-      <button id="subFaltaramBtn" onclick="setValidacaoTab('faltaram')">Faltaram</button>
-      <button id="subSobraramBtn" onclick="setValidacaoTab('sobraram')">Sobraram</button>
+      <div class="subtabs-left">
+        <button id="subEncontradosBtn" class="active-tab" onclick="setValidacaoTab('encontrados')">Encontrados</button>
+        <button id="subFaltaramBtn" onclick="setValidacaoTab('faltaram')">Faltaram</button>
+        <button id="subSobraramBtn" onclick="setValidacaoTab('sobraram')">Sobraram</button>
+        <button id="subTodosBtn" onclick="setValidacaoTab('todos')">Todos</button>
+      </div>
+      <select id="valFiltroGrupo" onchange="setValidacaoTab(this.value)" title="Filtrar resultado">
+        <option value="encontrados">Encontrados</option>
+        <option value="faltaram">Faltaram</option>
+        <option value="sobraram">Sobraram</option>
+        <option value="todos">Todos os grupos</option>
+      </select>
     </div>
 
     <div class="table-wrap" style="max-height:52vh;">
@@ -588,7 +598,7 @@
       for (const [key, cnt] of mapaContagens.entries()) {
         if (!keysBase.has(key)) {
           const ref = cnt.registros[0];
-          sobram.push({
+          sobraram.push({
             status: "SOBROU",
             loja: ref.loja,
             tombamento: ref.tombamento,
@@ -617,8 +627,13 @@
       subEncontradosBtn.classList.toggle("active-tab", tab === "encontrados");
       subFaltaramBtn.classList.toggle("active-tab", tab === "faltaram");
       subSobraramBtn.classList.toggle("active-tab", tab === "sobraram");
+      subTodosBtn.classList.toggle("active-tab", tab === "todos");
+      valFiltroGrupo.value = tab;
 
-      const lista = validacaoCache[tab] || [];
+      const lista = tab === "todos"
+        ? [...validacaoCache.encontrados, ...validacaoCache.faltaram, ...validacaoCache.sobraram]
+        : (validacaoCache[tab] || []);
+
       valTbody.innerHTML = lista.map(r => {
         const pill = r.status === "ENCONTRADO"
           ? `<span class="pill p-ok">Encontrado</span>`
@@ -642,14 +657,12 @@
 
     function exportValidacaoCSV() {
       const headers = ["STATUS","LOJA","Nº TOMBAMENTO","DESCRIÇÃO","LOCALIZAÇÃO DO BEM","CATEGORIA","QTD CONTADA","VALOR AQUISIÇÃO"];
-      const todos = [
-        ...validacaoCache.encontrados,
-        ...validacaoCache.faltaram,
-        ...validacaoCache.sobraram
-      ];
+      const todos = validacaoTab === "todos"
+        ? [...validacaoCache.encontrados, ...validacaoCache.faltaram, ...validacaoCache.sobraram]
+        : (validacaoCache[validacaoTab] || []);
       const rows = todos.map(r => [r.status, r.loja, r.tombamento, r.descricao, r.local, r.categoria, r.qtdContada, r.valor]
         .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
-      downloadCSV(`validacao-inventario-${lojaAtiva.value || "todas"}.csv`, headers, rows);
+      downloadCSV(`validacao-inventario-${lojaAtiva.value || "todas"}-${validacaoTab}.csv`, headers, rows);
     }
 
     function openForm(item = null) {
