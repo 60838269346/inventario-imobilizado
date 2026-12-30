@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventário de Imobilizado — Multi-Lojas</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #111827; --card: #1e293b;
+      --text: #f8fafc; --muted: #94a3b8; --gold: #d4af37;
+      --ok: #10b981; --warn: #f59e0b; --err: #ef4444; --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(15, 23, 42, 0.96); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border); padding: 12px 18px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, select, input, textarea {
+      font: inherit; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); padding: 8px 11px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--gold); color: #0f172a; border-color: var(--gold); }
+    button.ok { background: var(--ok); color: #052e16; border-color: var(--ok); }
+    button.danger { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: var(--err); }
+    button.active-tab { background: var(--gold); color: #0f172a; border-color: var(--gold); }
+    main { max-width: 1420px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .kpi small { color: var(--muted); display: block; }
+    .kpi strong { font-size: 20px; margin-top: 6px; display: block; font-variant-numeric: tabular-nums; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .table-wrap { overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; max-height: 60vh; }
+    table { width: 100%; border-collapse: collapse; min-width: 980px; font-size: 13px; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { position: sticky; top: 0; background: #0b1220; color: var(--gold); z-index: 2; white-space: nowrap; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pill { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .p-ok { background: rgba(16,185,129,.2); color: #6ee7b7; }
+    .p-warn { background: rgba(245,158,11,.2); color: #fcd34d; }
+    .p-err { background: rgba(239,68,68,.2); color: #fca5a5; }
+    .lookup-box {
+      margin-top: 10px; padding: 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--card);
+      display: grid; gap: 8px;
+    }
+    .lookup-ok { border-color: var(--ok); }
+    .lookup-miss { border-color: var(--warn); }
+    .grid-inv { display: grid; grid-template-columns: 180px 1fr 130px auto; gap: 10px; align-items: end; }
+    @media (max-width: 820px) { .grid-inv { grid-template-columns: 1fr; } }
+    dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); width: min(760px, 95vw); padding: 20px; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+    label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 12px; display: inline-flex; gap: 6px; align-items: center; }
+    .hidden { display: none !important; }
+    @media print {
+      header, .tabs, .toolbar, .panel.no-print, .no-print { display: none !important; }
+      body { background: #fff; color: #000; }
+      .table-wrap { max-height: none; overflow: visible; border: none; }
+      th { position: static; background: #eee; color: #000; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1 style="margin:0;font-size:18px;">Inventário de Imobilizado</h1>
+      <select id="lojaAtiva" onchange="renderAll()" title="Loja em inventário"></select>
+      <span id="statusText" style="font-size:12px;color:var(--muted);">Pronto</span>
+    </div>
+    <div class="actions">
+      <button onclick="openImport()">Importar CSV/Excel</button>
+      <button onclick="openCadastros()">Lojas e Categorias</button>
+      <button class="ok" onclick="loadFromBin()">Sincronizar</button>
+      <button onclick="exportAtual()">Exportar CSV</button>
+      <button onclick="window.print()">PDF / Imprimir</button>
+      <button onclick="openConfig()">Configurações</button>
+    </div>
+  </header>
+
+  <main>
+    <nav class="tabs">
+      <button id="tabCadastroBtn" class="active-tab" onclick="setTab('cadastro')">1. Cadastro (Todos os Bens)</button>
+      <button id="tabInventarioBtn" onclick="setTab('inventario')">2. Inventário (Contagem)</button>
+    </nav>
+
+    <!-- ABA 1: CADASTRO -->
+    <section id="tabCadastro" style="display:grid;gap:14px;">
+      <div class="kpis">
+        <div class="kpi"><small>Bens cadastrados</small><strong id="cadQtd">0</strong></div>
+        <div class="kpi"><small>Valor de aquisição</small><strong id="cadValor">0,00</strong></div>
+        <div class="kpi"><small>Sem categoria</small><strong id="cadSemCat">0</strong></div>
+      </div>
+
+      <div class="toolbar">
+        <button class="primary" onclick="openForm()">+ Novo bem</button>
+        <input id="cadBusca" placeholder="Buscar por tombamento, descrição ou localização..." style="flex:1;min-width:240px;" oninput="renderCadastro()" />
+        <select id="cadFiltroCat" onchange="renderCadastro()"><option value="">Todas as categorias</option></select>
+        <select id="cadFiltroLocal" onchange="renderCadastro()"><option value="">Todas as localizações</option></select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Loja</th>
+              <th>Nº Tombamento</th>
+              <th>Descrição</th>
+              <th>Localização do Bem</th>
+              <th>Categoria</th>
+              <th class="num">Valor de Aquisição</th>
+              <th class="no-print">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="cadTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABA 2: INVENTÁRIO -->
+    <section id="tabInventario" class="hidden" style="display:grid;gap:14px;">
+      <div class="kpis">
+        <div class="kpi"><small>Contagens lançadas</small><strong id="invQtd">0</strong></div>
+        <div class="kpi"><small>Quantidade total contada</small><strong id="invSomaQtd">0</strong></div>
+        <div class="kpi"><small>Localizados na base</small><strong id="invOk">0</strong></div>
+        <div class="kpi"><small>Não encontrados na base</small><strong id="invMiss">0</strong></div>
+      </div>
+
+      <form class="panel no-print" onsubmit="addContagem(event)">
+        <h2 style="margin:0 0 10px;font-size:16px;">Lançar contagem por tombamento</h2>
+        <div class="grid-inv">
+          <label>Nº Tombamento*
+            <input id="invTomb" required placeholder="Ex.: 1000" oninput="lookupTombamento()" />
+          </label>
+          <label id="invDescWrap">Descrição (preenchida ao localizar ou digite se não existir)*
+            <input id="invDesc" required placeholder="Aguardando tombamento..." />
+          </label>
+          <label>Quantidade*
+            <input id="invQtdInput" type="number" step="1" min="1" value="1" required />
+          </label>
+          <button class="primary" type="submit">Registrar</button>
+        </div>
+
+        <div id="lookupBox" class="lookup-box">
+          <div style="font-size:13px;color:var(--muted);">
+            Digite o <strong>Nº de Tombamento</strong> para buscar automaticamente na base da loja selecionada.
+          </div>
+          <div id="extraNaoEncontrado" class="grid-form hidden" style="margin:6px 0 0;">
+            <label>Localização do Bem (opcional)
+              <input id="invLocalExtra" placeholder="Ex.: VBD CALHAU - LOJA" />
+            </label>
+            <label>Categoria (opcional)
+              <select id="invCatExtra"></select>
+            </label>
+            <label>Valor de Aquisição (opcional)
+              <input id="invValorExtra" type="number" step="0.01" min="0" placeholder="0,00" />
+            </label>
+          </div>
+        </div>
+      </form>
+
+      <div class="toolbar">
+        <input id="invBusca" placeholder="Filtrar contagem por tombamento ou descrição..." style="flex:1;min-width:240px;" oninput="renderInventario()" />
+        <select id="invFiltroMatch" onchange="renderInventario()">
+          <option value="">Todos</option>
+          <option value="LOCALIZADO">Localizados na base</option>
+          <option value="NAO_ENCONTRADO">Não encontrados</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Loja</th>
+              <th>Nº Tombamento</th>
+              <th>Descrição</th>
+              <th>Localização do Bem</th>
+              <th>Categoria</th>
+              <th class="num">Qtd</th>
+              <th>Base</th>
+              <th class="no-print">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="invTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dlgForm">
+    <form method="dialog" onsubmit="saveItem(event)">
+      <h2 id="dlgTitle" style="margin:0 0 8px;">Cadastrar bem</h2>
+      <input type="hidden" id="editId" />
+      <div class="grid-form">
+        <label>Loja*<select id="fLoja" required></select></label>
+        <label>Nº Tombamento*<input id="fTombamento" required /></label>
+        <label>Categoria<select id="fCategoria"></select></label>
+        <label>Localização do Bem*<input id="fLocal" required placeholder="Ex.: VBD CALHAU - LOJA" /></label>
+        <label>Valor de Aquisição (R$)*<input id="fValor" type="number" step="0.01" min="0" required /></label>
+        <label style="grid-column:1/-1;">Descrição*<input id="fDescricao" required /></label>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+        <button type="button" onclick="dlgForm.close()">Cancelar</button>
+        <button class="primary" type="submit">Salvar e sincronizar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgCadastros">
+    <h2 style="margin:0 0 8px;">Gerenciar Lojas e Categorias</h2>
+    <div class="grid-form">
+      <div>
+        <label>Nova loja<div style="display:flex;gap:6px;"><input id="novaLoja" placeholder="Ex.: OLHO D'AGUA" /><button class="primary" onclick="addLoja()">Add</button></div></label>
+        <div id="listaLojas" class="chip-list"></div>
+      </div>
+      <div>
+        <label>Nova categoria<div style="display:flex;gap:6px;"><input id="novaCategoria" placeholder="Ex.: Informática" /><button class="primary" onclick="addCategoria()">Add</button></div></label>
+        <div id="listaCategorias" class="chip-list"></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+      <button onclick="dlgCadastros.close()">Fechar</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgImport">
+    <h2 style="margin:0 0 8px;">Importar Bens (CSV / TSV / Colar do Excel)</h2>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">
+      Colunas: <code>LOJA</code>, <code>DESCRIÇÃO</code>, <code>Nº TOMBAMENTO</code>, <code>LOCALIZAÇÃO DO BEM</code>, <code>VALOR DE AQUISIÇÃO</code>, <code>CATEGORIA</code>.
+    </p>
+    <input type="file" id="importFile" accept=".csv,.tsv,.txt" onchange="readImportFile(event)" style="margin-bottom:10px;width:100%;" />
+    <textarea id="importText" rows="8" style="width:100%;" placeholder="Cole aqui linhas do Excel ou CSV..."></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button onclick="dlgImport.close()">Cancelar</button>
+      <button class="primary" onclick="runImport()">Importar e sincronizar</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgConfig">
+    <h2 style="margin:0 0 8px;">Configuração JSONBin.io</h2>
+    <div class="grid-form">
+      <label>Bin ID<input id="cfgBinId" /></label>
+      <label>X-Master-Key<input id="cfgKey" type="password" placeholder="Cole sua chave aqui" /></label>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button onclick="dlgConfig.close()">Fechar</button>
+      <button class="primary" onclick="saveConfig()">Salvar e carregar</button>
+    </div>
+  </dialog>
+
+  <script>
+    const DEFAULT_BIN_ID = "6b34ed4d27a63f3294e2dafb";
+    const STORAGE_CFG = "imobilizado_cfg_v1";
+    let currentTab = "cadastro";
+    let lastLookup = null;
+
+    let state = {
+      sistema: "inventario-imobilizado",
+      atualizado_em: "",
+      lojas: ["CALHAU"],
+      categorias: ["Informática", "Móveis e Utensílios", "Máquinas e Equipamentos", "Refrigeração", "Instalações", "Outros"],
+      itens: [],
+      contagens: []
+    };
+
+    function getCfg() {
+      const s = JSON.parse(localStorage.getItem(STORAGE_CFG) || "{}");
+      return { binId: (s.binId || DEFAULT_BIN_ID).trim(), masterKey: (s.masterKey || "").trim() };
+    }
+    function setStatus(msg) { document.getElementById("statusText").textContent = msg; }
+    function fmtBRL(v) { return Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function parseMoney(v) {
+      if (typeof v === "number") return v;
+      const clean = String(v || "0").replace(/[^\d,.-]/g, "").trim();
+      if (clean.includes(",") && clean.includes(".")) return Number(clean.replace(/\./g, "").replace(",", ".")) || 0;
+      if (clean.includes(",")) return Number(clean.replace(",", ".")) || 0;
+      return Number(clean) || 0;
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      tabCadastro.classList.toggle("hidden", tab !== "cadastro");
+      tabInventario.classList.toggle("hidden", tab !== "inventario");
+      tabCadastroBtn.classList.toggle("active-tab", tab === "cadastro");
+      tabInventarioBtn.classList.toggle("active-tab", tab === "inventario");
+      renderAll();
+    }
+
+    async function loadFromBin() {
+      const cfg = getCfg();
+      if (!cfg.masterKey) { setStatus("Informe sua X-Master-Key em Configurações."); renderAll(); return; }
+      setStatus("Sincronizando...");
+      try {
+        const res = await fetch(`https://api.jsonbin.io/v3/b/${cfg.binId}/latest`, { headers: { "X-Master-Key": cfg.masterKey } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rec = (await res.json()).record || {};
+        state.lojas = Array.isArray(rec.lojas) && rec.lojas.length ? rec.lojas : ["CALHAU"];
+        state.categorias = Array.isArray(rec.categorias) ? rec.categorias : state.categorias;
+        state.itens = Array.isArray(rec.itens) ? rec.itens : [];
+        state.contagens = Array.isArray(rec.contagens) ? rec.contagens : [];
+        setStatus(`OK (${state.itens.length} bens · ${state.contagens.length} contagens)`);
+      } catch (e) { setStatus("Erro: " + e.message); }
+      renderAll();
+    }
+
+    async function saveToBin() {
+      const cfg = getCfg();
+      if (!cfg.masterKey) { openConfig(); return; }
+      state.atualizado_em = new Date().toISOString().slice(0, 10);
+      setStatus("Salvando...");
+      try {
+        const res = await fetch(`https://api.jsonbin.io/v3/b/${cfg.binId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "X-Master-Key": cfg.masterKey },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setStatus("Salvo às " + new Date().toLocaleTimeString("pt-BR"));
+      } catch (e) { setStatus("Erro ao salvar: " + e.message); }
+    }
+
+    function fillSelects() {
+      const atualLoja = lojaAtiva.value;
+      const lojasArr = [...new Set([...state.lojas, ...state.itens.map(i => i.loja).filter(Boolean), ...state.contagens.map(c => c.loja).filter(Boolean)])];
+      lojaAtiva.innerHTML = '<option value="">Todas as lojas</option>' + lojasArr.map(l => `<option>${l}</option>`).join("");
+      lojaAtiva.value = lojasArr.includes(atualLoja) ? atualLoja : (lojasArr[0] || "");
+      fLoja.innerHTML = lojasArr.map(l => `<option>${l}</option>`).join("");
+
+      const cats = [...new Set(state.categorias.filter(Boolean))];
+      const fCatVal = cadFiltroCat.value;
+      cadFiltroCat.innerHTML = '<option value="">Todas as categorias</option><option value="__SEM__">Sem categoria</option>' + cats.map(c => `<option>${c}</option>`).join("");
+      cadFiltroCat.value = fCatVal;
+      fCategoria.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option>${c}</option>`).join("");
+      invCatExtra.innerHTML = '<option value="">Selecione...</option>' + cats.map(c => `<option>${c}</option>`).join("");
+
+      const locs = [...new Set(state.itens.map(i => i.local).filter(Boolean))].sort();
+      const fLocVal = cadFiltroLocal.value;
+      cadFiltroLocal.innerHTML = '<option value="">Todas as localizações</option>' + locs.map(l => `<option>${l}</option>`).join("");
+      cadFiltroLocal.value = fLocVal;
+    }
+
+    function renderAll() {
+      fillSelects();
+      renderCadastro();
+      renderInventario();
+    }
+
+    function renderCadastro() {
+      const loja = lojaAtiva.value;
+      const q = cadBusca.value.trim().toLowerCase();
+      const cat = cadFiltroCat.value;
+      const loc = cadFiltroLocal.value;
+
+      const list = state.itens.filter(i => {
+        const matchQ = !q || [i.tombamento, i.descricao, i.local, i.categoria].some(v => String(v || "").toLowerCase().includes(q));
+        const matchCat = !cat || (cat === "__SEM__" ? !i.categoria : i.categoria === cat);
+        return (!loja || i.loja === loja) && matchQ && matchCat && (!loc || i.local === loc);
+      });
+
+      let soma = 0, semCat = 0;
+      cadTbody.innerHTML = list.map(i => {
+        soma += Number(i.valor || 0);
+        if (!i.categoria) semCat++;
+        return `
+          <tr>
+            <td>${i.loja || ""}</td>
+            <td><strong>${i.tombamento || ""}</strong></td>
+            <td>${i.descricao || ""}</td>
+            <td>${i.local || ""}</td>
+            <td>${i.categoria || "<span style='color:var(--muted)'>—</span>"}</td>
+            <td class="num">${fmtBRL(i.valor)}</td>
+            <td class="no-print" style="white-space:nowrap;">
+              <button onclick='openForm(${JSON.stringify(i).replace(/'/g, "&apos;")})'>Editar</button>
+              <button class="danger" onclick="delItem('${i.id}')">Excluir</button>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--muted);">Nenhum bem cadastrado.</td></tr>`;
+
+      cadQtd.textContent = list.length;
+      cadValor.textContent = fmtBRL(soma);
+      cadSemCat.textContent = semCat;
+    }
+
+    function findBemPorTombamento(tomb) {
+      const clean = String(tomb || "").trim().toLowerCase();
+      if (!clean) return null;
+      const loja = lojaAtiva.value;
+      if (loja) {
+        const naLoja = state.itens.find(i => (i.loja || "").toUpperCase() === loja.toUpperCase() && String(i.tombamento || "").trim().toLowerCase() === clean);
+        if (naLoja) return naLoja;
+      }
+      return state.itens.find(i => String(i.tombamento || "").trim().toLowerCase() === clean) || null;
+    }
+
+    function lookupTombamento() {
+      const tomb = invTomb.value.trim();
+      if (!tomb) {
+        lastLookup = null;
+        lookupBox.className = "lookup-box";
+        lookupBox.firstElementChild.innerHTML = 'Digite o <strong>Nº de Tombamento</strong> para buscar automaticamente na base.';
+        extraNaoEncontrado.classList.add("hidden");
+        return;
+      }
+      const achado = findBemPorTombamento(tomb);
+      lastLookup = achado;
+      if (achado) {
+        invDesc.value = achado.descricao || "";
+        lookupBox.className = "lookup-box lookup-ok";
+        lookupBox.firstElementChild.innerHTML =
+          `<span class="pill p-ok">LOCALIZADO</span> <strong>${achado.descricao || ""}</strong> — Local: <strong>${achado.local || "—"}</strong> · Loja: <strong>${achado.loja || "—"}</strong> · Categoria: <strong>${achado.categoria || "—"}</strong>`;
+        extraNaoEncontrado.classList.add("hidden");
+      } else {
+        lookupBox.className = "lookup-box lookup-miss";
+        lookupBox.firstElementChild.innerHTML =
+          `<span class="pill p-warn">NÃO ENCONTRADO</span> Tombamento não consta na base. Informe <strong>Descrição</strong> e <strong>Quantidade</strong> abaixo.`;
+        extraNaoEncontrado.classList.remove("hidden");
+      }
+    }
+
+    async function addContagem(e) {
+      e.preventDefault();
+      const tomb = invTomb.value.trim();
+      const desc = invDesc.value.trim();
+      const qtd = Math.max(1, Number(invQtdInput.value || 1));
+      const loja = lojaAtiva.value || state.lojas[0] || "CALHAU";
+      const achado = findBemPorTombamento(tomb);
+
+      const registro = {
+        id: "cnt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+        loja: achado ? (achado.loja || loja) : loja,
+        tombamento: tomb,
+        descricao: achado ? achado.descricao : desc,
+        local: achado ? (achado.local || "") : (invLocalExtra.value.trim() || ""),
+        categoria: achado ? (achado.categoria || "") : (invCatExtra.value.trim() || ""),
+        valor: achado ? Number(achado.valor || 0) : parseMoney(invValorExtra.value),
+        qtd,
+        encontrado: Boolean(achado),
+        data: new Date().toISOString().slice(0, 10)
+      };
+
+      state.contagens.unshift(registro);
+      invTomb.value = "";
+      invDesc.value = "";
+      invLocalExtra.value = "";
+      invValorExtra.value = "";
+      invQtdInput.value = "1";
+      lookupTombamento();
+      renderInventario();
+      await saveToBin();
+      invTomb.focus();
+    }
+
+    async function promoverParaCadastro(cntId) {
+      const cnt = state.contagens.find(c => c.id === cntId);
+      if (!cnt) return;
+      state.itens.push({
+        id: "b_" + Date.now(),
+        loja: cnt.loja,
+        tombamento: cnt.tombamento,
+        descricao: cnt.descricao,
+        local: cnt.local || "",
+        categoria: cnt.categoria || "",
+        valor: Number(cnt.valor || 0)
+      });
+      cnt.encontrado = true;
+      renderAll();
+      await saveToBin();
+    }
+
+    async function delContagem(id) {
+      state.contagens = state.contagens.filter(c => c.id !== id);
+      renderInventario();
+      await saveToBin();
+    }
+
+    function renderInventario() {
+      const loja = lojaAtiva.value;
+      const q = invBusca.value.trim().toLowerCase();
+      const match = invFiltroMatch.value;
+
+      const list = state.contagens.filter(c => {
+        const matchQ = !q || [c.tombamento, c.descricao, c.local].some(v => String(v || "").toLowerCase().includes(q));
+        const matchTipo = !match || (match === "LOCALIZADO" ? c.encontrado : !c.encontrado);
+        return (!loja || c.loja === loja) && matchQ && matchTipo;
+      });
+
+      let somaQtd = 0, okCount = 0, missCount = 0;
+      invTbody.innerHTML = list.map(c => {
+        somaQtd += Number(c.qtd || 0);
+        if (c.encontrado) okCount++; else missCount++;
+        const pill = c.encontrado ? `<span class="pill p-ok">Na base</span>` : `<span class="pill p-err">Não encontrado</span>`;
+        const btnPromover = !c.encontrado ? `<button onclick="promoverParaCadastro('${c.id}')">Cadastrar</button>` : "";
+        return `
+          <tr>
+            <td>${c.loja || ""}</td>
+            <td><strong>${c.tombamento || ""}</strong></td>
+            <td>${c.descricao || ""}</td>
+            <td>${c.local || "—"}</td>
+            <td>${c.categoria || "—"}</td>
+            <td class="num"><strong>${Number(c.qtd || 0)}</strong></td>
+            <td>${pill}</td>
+            <td class="no-print" style="white-space:nowrap;">
+              ${btnPromover}
+              <button class="danger" onclick="delContagem('${c.id}')">Excluir</button>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);">Nenhuma contagem registrada.</td></tr>`;
+
+      invQtd.textContent = list.length;
+      invSomaQtd.textContent = somaQtd;
+      invOk.textContent = okCount;
+      invMiss.textContent = missCount;
+    }
+
+    function openForm(item = null) {
+      fillSelects();
+      dlgTitle.textContent = item ? "Editar bem" : "Cadastrar bem";
+      editId.value = item ? item.id : "";
+      fLoja.value = item ? item.loja : (lojaAtiva.value || state.lojas[0] || "CALHAU");
+      fTombamento.value = item ? item.tombamento : "";
+      fDescricao.value = item ? item.descricao : "";
+      fLocal.value = item ? item.local : "";
+      fValor.value = item ? item.valor : "";
+      fCategoria.value = item ? (item.categoria || "") : "";
+      dlgForm.showModal();
+    }
+
+    async function saveItem(e) {
+      e.preventDefault();
+      const id = editId.value || ("b_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+      const item = {
+        id,
+        loja: fLoja.value.trim(),
+        tombamento: fTombamento.value.trim(),
+        descricao: fDescricao.value.trim(),
+        local: fLocal.value.trim(),
+        valor: parseMoney(fValor.value),
+        categoria: fCategoria.value.trim()
+      };
+      const idx = state.itens.findIndex(x => x.id === id);
+      if (idx >= 0) state.itens[idx] = item; else state.itens.push(item);
+      dlgForm.close();
+      renderAll();
+      await saveToBin();
+    }
+
+    async function delItem(id) {
+      if (!confirm("Excluir este bem?")) return;
+      state.itens = state.itens.filter(x => x.id !== id);
+      renderAll();
+      await saveToBin();
+    }
+
+    function openCadastros() { renderCadastrosChips(); dlgCadastros.showModal(); }
+    function renderCadastrosChips() {
+      listaLojas.innerHTML = state.lojas.map((l, i) => `<span class="chip">${l} <button onclick="remLoja(${i})">×</button></span>`).join("");
+      listaCategorias.innerHTML = state.categorias.map((c, i) => `<span class="chip">${c} <button onclick="remCat(${i})">×</button></span>`).join("");
+    }
+    async function addLoja() {
+      const v = novaLoja.value.trim().toUpperCase();
+      if (!v) return;
+      if (!state.lojas.includes(v)) state.lojas.push(v);
+      novaLoja.value = ""; renderCadastrosChips(); renderAll(); await saveToBin();
+    }
+    async function remLoja(i) { state.lojas.splice(i, 1); renderCadastrosChips(); renderAll(); await saveToBin(); }
+    async function addCategoria() {
+      const v = novaCategoria.value.trim();
+      if (!v) return;
+      if (!state.categorias.includes(v)) state.categorias.push(v);
+      novaCategoria.value = ""; renderCadastrosChips(); renderAll(); await saveToBin();
+    }
+    async function remCat(i) { state.categorias.splice(i, 1); renderCadastrosChips(); renderAll(); await saveToBin(); }
+
+    function openImport() { importText.value = ""; importFile.value = ""; dlgImport.showModal(); }
+    function readImportFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { importText.value = reader.result; };
+      reader.readAsText(file, "utf-8");
+    }
+    function splitLine(line, sep) {
+      const out = []; let cur = ""; let q = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { q = !q; continue; }
+        if (ch === sep && !q) { out.push(cur.trim()); cur = ""; } else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    }
+    async function runImport() {
+      const raw = importText.value.trim();
+      if (!raw) return;
+      const lines = raw.split(/\r?\n/).filter(Boolean);
+      const sep = lines[0].includes("\t") ? "\t" : (lines[0].includes(";") ? ";" : ",");
+      const header = splitLine(lines[0], sep).map(h => h.toUpperCase());
+      const hasHeader = header.some(h => h.includes("TOMB") || h.includes("DESC") || h.includes("LOJA"));
+      const start = hasHeader ? 1 : 0;
+
+      const idxLoja = header.findIndex(h => h.includes("LOJA"));
+      const idxDesc = header.findIndex(h => h.includes("DESC"));
+      const idxTomb = header.findIndex(h => h.includes("TOMB"));
+      const idxLocal = header.findIndex(h => h.includes("LOCAL"));
+      const idxValor = header.findIndex(h => h.includes("VALOR"));
+      const idxCat = header.findIndex(h => h.includes("CAT"));
+
+      const existing = new Set(state.itens.map(i => `${(i.loja || "").toUpperCase()}::${String(i.tombamento || "").trim()}`));
+      let added = 0;
+      for (let i = start; i < lines.length; i++) {
+        const cols = splitLine(lines[i], sep);
+        const loja = (cols[idxLoja >= 0 ? idxLoja : 0] || lojaAtiva.value || "CALHAU").toUpperCase();
+        const desc = cols[idxDesc >= 0 ? idxDesc : 1] || "";
+        const tomb = String(cols[idxTomb >= 0 ? idxTomb : 2] || "").trim();
+        const local = cols[idxLocal >= 0 ? idxLocal : 3] || "";
+        const valor = parseMoney(cols[idxValor >= 0 ? idxValor : 4]);
+        const cat = cols[idxCat >= 0 ? idxCat : 5] || "";
+        if (!tomb && !desc) continue;
+        const key = `${loja}::${tomb}`;
+        if (tomb && existing.has(key)) continue;
+        existing.add(key);
+        if (loja && !state.lojas.includes(loja)) state.lojas.push(loja);
+        if (cat && !state.categorias.includes(cat)) state.categorias.push(cat);
+        state.itens.push({ id: "imp_" + Date.now() + "_" + i, loja, tombamento: tomb, descricao: desc, local, valor, categoria: cat });
+        added++;
+      }
+      dlgImport.close();
+      renderAll();
+      await saveToBin();
+      alert(`Importação concluída: ${added} novos bens adicionados.`);
+    }
+
+    function exportAtual() {
+      if (currentTab === "inventario") {
+        const headers = ["LOJA","Nº TOMBAMENTO","DESCRIÇÃO","LOCALIZAÇÃO DO BEM","CATEGORIA","QTD","BASE","DATA"];
+        const rows = state.contagens.map(c => [c.loja, c.tombamento, c.descricao, c.local, c.categoria, c.qtd, c.encontrado ? "NA_BASE" : "NAO_ENCONTRADO", c.data]
+          .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
+        downloadCSV(`inventario-contagem-${lojaAtiva.value || "todas"}.csv`, headers, rows);
+      } else {
+        const headers = ["LOJA","DESCRIÇÃO","Nº TOMBAMENTO","LOCALIZAÇÃO DO BEM","VALOR DE AQUISIÇÃO","CATEGORIA"];
+        const rows = state.itens.map(i => [i.loja, i.descricao, i.tombamento, i.local, i.valor, i.categoria]
+          .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
+        downloadCSV(`inventario-cadastro-${lojaAtiva.value || "todas"}.csv`, headers, rows);
+      }
+    }
+    function downloadCSV(name, headers, rows) {
+      const blob = new Blob(["\uFEFF" + [headers.join(";"), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    }
+
+    function openConfig() { const cfg = getCfg(); cfgBinId.value = cfg.binId; cfgKey.value = cfg.masterKey; dlgConfig.showModal(); }
+    function saveConfig() {
+      localStorage.setItem(STORAGE_CFG, JSON.stringify({ binId: cfgBinId.value.trim() || DEFAULT_BIN_ID, masterKey: cfgKey.value.trim() }));
+      dlgConfig.close(); loadFromBin();
+    }
+
+    loadFromBin();
+  </script>
+</body>
+</html>
