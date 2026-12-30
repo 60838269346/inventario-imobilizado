@@ -30,8 +30,9 @@
     button.danger { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: var(--err); }
     button.active-tab { background: var(--gold); color: #0f172a; border-color: var(--gold); }
     main { max-width: 1420px; margin: 0 auto; padding: 18px; display: grid; gap: 16px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-    .tabs-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; justify-content: space-between; }
+    .tabs-left { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+    .tab-col { display: grid; gap: 6px; justify-items: start; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
     .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
     .kpi small { color: var(--muted); display: block; }
@@ -107,14 +108,16 @@
   <main>
     <nav class="tabs">
       <div class="tabs-left">
-        <button id="tabCadastroBtn" class="active-tab" onclick="setTab('cadastro')">1. Cadastro (Todos os Bens)</button>
-        <button id="tabInventarioBtn" onclick="setTab('inventario')">2. Inventário (Contagem)</button>
+        <div class="tab-col">
+          <button id="tabCadastroBtn" class="active-tab" onclick="setTab('cadastro')">1. Cadastro (Todos os Bens)</button>
+          <button id="btnReabrirInventario" class="hidden" onclick="reabrirInventario()">Reabrir inventário</button>
+        </div>
+        <div class="tab-col">
+          <button id="tabInventarioBtn" onclick="setTab('inventario')">2. Inventário (Contagem)</button>
+          <button class="primary" onclick="openValidacao()">Finalizar inventário</button>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <span id="statusCicloBadge" class="pill p-ok">ABERTO</span>
-        <button id="btnReabrirInventario" class="hidden" onclick="reabrirInventario()">Reabrir inventário</button>
-        <button class="primary" onclick="openValidacao()">Finalizar inventário</button>
-      </div>
+      <span id="statusCicloBadge" class="pill p-ok" style="margin-top:4px;">ABERTO</span>
     </nav>
 
     <!-- ABA 1: CADASTRO -->
