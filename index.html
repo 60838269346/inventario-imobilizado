@@ -97,7 +97,11 @@
         <button id="tabCadastroBtn" class="active-tab" onclick="setTab('cadastro')">1. Cadastro (Todos os Bens)</button>
         <button id="tabInventarioBtn" onclick="setTab('inventario')">2. Inventário (Contagem)</button>
       </div>
-      <button class="primary" onclick="openValidacao()">Finalizar inventário</button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span id="statusCicloBadge" class="pill p-ok">ABERTO</span>
+        <button id="btnReabrirInventario" class="hidden" onclick="reabrirInventario()">Reabrir inventário</button>
+        <button class="primary" onclick="openValidacao()">Finalizar inventário</button>
+      </div>
     </nav>
 
     <!-- ABA 1: CADASTRO -->
@@ -212,6 +216,7 @@
         <small id="valSubtitulo" style="color:var(--muted);"></small>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btnReabrirModal" class="hidden" onclick="reabrirInventario()">Reabrir inventário</button>
         <button class="ok" onclick="exportValidacaoCSV()">Exportar CSV</button>
         <button onclick="window.print()">Imprimir / PDF</button>
         <button onclick="dlgValidacao.close()">Fechar</button>
@@ -324,7 +329,8 @@
       lojas: ["CALHAU"],
       categorias: ["Informática", "Móveis e Utensílios", "Máquinas e Equipamentos", "Refrigeração", "Instalações", "Outros"],
       itens: [],
-      contagens: []
+      contagens: [],
+      ciclos: {}
     };
 
     function getCfg() {
@@ -356,6 +362,39 @@
       renderAll();
     }
 
+    function getLojaCicloKey() {
+      return (lojaAtiva.value || "TODAS").toUpperCase();
+    }
+
+    function renderStatusCiclo() {
+      const key = getLojaCicloKey();
+      const ciclo = (state.ciclos && state.ciclos[key]) || { status: "ABERTO", atualizadoEm: "" };
+      const finalizado = ciclo.status === "FINALIZADO";
+      statusCicloBadge.textContent = finalizado
+        ? `FINALIZADO${ciclo.atualizadoEm ? " · " + ciclo.atualizadoEm : ""}`
+        : "ABERTO";
+      statusCicloBadge.className = "pill " + (finalizado ? "p-warn" : "p-ok");
+      btnReabrirInventario.classList.toggle("hidden", !finalizado);
+      if (typeof btnReabrirModal !== "undefined") {
+        btnReabrirModal.classList.toggle("hidden", !finalizado);
+      }
+    }
+
+    async function reabrirInventario() {
+      const escopo = lojaAtiva.value || "Todas as lojas";
+      if (!confirm(`Reabrir o inventário de ${escopo} para reconferência? Os lançamentos e cadastros serão mantidos.`)) return;
+      const key = getLojaCicloKey();
+      state.ciclos = state.ciclos || {};
+      state.ciclos[key] = {
+        status: "ABERTO",
+        reabertoEm: new Date().toLocaleString("pt-BR")
+      };
+      if (typeof dlgValidacao !== "undefined" && dlgValidacao.open) dlgValidacao.close();
+      renderStatusCiclo();
+      setTab("inventario");
+      await saveToBin();
+    }
+
     async function loadFromBin() {
       const cfg = getCfg();
       if (!cfg.masterKey) { setStatus("Chave JSONBin não configurada no código."); renderAll(); return; }
@@ -368,6 +407,7 @@
         state.categorias = Array.isArray(rec.categorias) ? rec.categorias : state.categorias;
         state.itens = Array.isArray(rec.itens) ? rec.itens : [];
         state.contagens = Array.isArray(rec.contagens) ? rec.contagens : [];
+        state.ciclos = (rec.ciclos && typeof rec.ciclos === "object") ? rec.ciclos : {};
         setStatus(`OK (${state.itens.length} bens · ${state.contagens.length} contagens)`);
       } catch (e) { setStatus("Erro: " + e.message); }
       renderAll();
@@ -409,7 +449,7 @@
       cadFiltroLocal.value = fLocVal;
     }
 
-    function renderAll() { fillSelects(); renderCadastro(); renderInventario(); }
+    function renderAll() { fillSelects(); renderCadastro(); renderInventario(); renderStatusCiclo(); }
 
     function renderCadastro() {
       const loja = lojaAtiva.value;
@@ -617,6 +657,15 @@
       valFaltaramQtd.textContent = faltaram.length;
       valSobraramQtd.textContent = sobraram.length;
       valFaltaramValor.textContent = fmtBRL(faltaram.reduce((acc, x) => acc + x.valor, 0));
+
+      const keyCiclo = getLojaCicloKey();
+      state.ciclos = state.ciclos || {};
+      state.ciclos[keyCiclo] = {
+        status: "FINALIZADO",
+        atualizadoEm: new Date().toLocaleString("pt-BR")
+      };
+      renderStatusCiclo();
+      saveToBin();
 
       setValidacaoTab(validacaoTab);
       dlgValidacao.showModal();
