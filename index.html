@@ -67,24 +67,11 @@
     .subtabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; justify-content: space-between; }
     .subtabs-left { display: flex; flex-wrap: wrap; gap: 8px; }
     .hidden { display: none !important; }
-    #relatorioImpressao { display: none; }
     @media print {
-      @page { size: landscape; margin: 10mm; }
-      body > * { display: none !important; }
-      #relatorioImpressao {
-        display: block !important;
-        background: #fff !important;
-        color: #000 !important;
-        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      }
-      #relatorioImpressao h1 { margin: 0 0 4px; font-size: 16px; color: #000; }
-      #relatorioImpressao .meta { font-size: 11px; color: #333; margin-bottom: 10px; }
-      #relatorioImpressao table { width: 100%; border-collapse: collapse; min-width: 0; font-size: 11px; }
-      #relatorioImpressao th, #relatorioImpressao td {
-        border: 1px solid #444; padding: 6px 8px; color: #000; background: #fff; text-align: left;
-      }
-      #relatorioImpressao th { background: #f1f5f9 !important; font-weight: 700; }
-      #relatorioImpressao .num { text-align: right; font-variant-numeric: tabular-nums; }
+      header, .tabs, .toolbar, .panel.no-print, .no-print { display: none !important; }
+      body { background: #fff; color: #000; }
+      .table-wrap { max-height: none; overflow: visible; border: none; }
+      th { position: static; background: #eee; color: #000; }
     }
   </style>
 </head>
@@ -100,7 +87,7 @@
       <button onclick="openCadastros()">Lojas e Categorias</button>
       <button class="ok" onclick="loadFromBin()">Sincronizar</button>
       <button onclick="exportAtual()">Exportar CSV</button>
-      <button onclick="imprimirRelatorioValidacao()">PDF / Imprimir</button>
+      <button onclick="window.print()">PDF / Imprimir</button>
     </div>
   </header>
 
@@ -221,8 +208,6 @@
     </section>
   </main>
 
-  <div id="relatorioImpressao" aria-hidden="true"></div>
-
   <!-- MODAL VALIDAÇÃO / FECHAMENTO -->
   <dialog id="dlgValidacao">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -233,7 +218,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="btnReabrirModal" class="hidden" onclick="reabrirInventario()">Reabrir inventário</button>
         <button class="ok" onclick="exportValidacaoCSV()">Exportar CSV</button>
-        <button onclick="imprimirRelatorioValidacao()">Imprimir / PDF</button>
+        <button onclick="window.print()">Imprimir / PDF</button>
         <button onclick="dlgValidacao.close()">Fechar</button>
       </div>
     </div>
@@ -727,73 +712,6 @@
       const rows = todos.map(r => [r.status, r.loja, r.tombamento, r.descricao, r.local, r.categoria, r.qtdContada, r.valor]
         .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";"));
       downloadCSV(`validacao-inventario-${lojaAtiva.value || "todas"}-${validacaoTab}.csv`, headers, rows);
-    }
-
-    function imprimirRelatorioValidacao() {
-      const loja = lojaAtiva.value || "Todas as lojas";
-      const grupoLabel = {
-        encontrados: "Encontrados",
-        faltaram: "Faltaram",
-        sobraram: "Sobraram",
-        todos: "Todos os grupos"
-      }[validacaoTab] || "Todos os grupos";
-
-      const temCache = (validacaoCache.encontrados.length + validacaoCache.faltaram.length + validacaoCache.sobraram.length) > 0;
-      const lista = temCache
-        ? (validacaoTab === "todos"
-          ? [...validacaoCache.encontrados, ...validacaoCache.faltaram, ...validacaoCache.sobraram]
-          : (validacaoCache[validacaoTab] || []))
-        : state.contagens
-            .filter(c => !lojaAtiva.value || c.loja === lojaAtiva.value)
-            .map(c => ({
-              status: c.encontrado ? "ENCONTRADO" : "SOBROU",
-              loja: c.loja,
-              tombamento: c.tombamento,
-              descricao: c.descricao,
-              local: c.local || "—",
-              categoria: c.categoria || "—",
-              qtdContada: c.qtd
-            }));
-
-      const statusTexto = s => s === "ENCONTRADO" ? "Encontrado" : s === "FALTOU" ? "Faltou" : "Sobrou";
-
-      relatorioImpressao.innerHTML = `
-        <h1>Relatório de Validação do Inventário — ${escHtml(loja)}</h1>
-        <div class="meta">Filtro: ${escHtml(grupoLabel)} · Emitido em: ${escHtml(new Date().toLocaleString("pt-BR"))} · Itens: ${lista.length}</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Status</th>
-              <th>Loja</th>
-              <th>Nº Tombamento</th>
-              <th>Descrição</th>
-              <th>Localização do Bem</th>
-              <th>Categoria</th>
-              <th class="num">Qtd Contada</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${lista.map(r => `
-              <tr>
-                <td>${escHtml(statusTexto(r.status))}</td>
-                <td>${escHtml(r.loja)}</td>
-                <td>${escHtml(r.tombamento)}</td>
-                <td>${escHtml(r.descricao)}</td>
-                <td>${escHtml(r.local || "—")}</td>
-                <td>${escHtml(r.categoria || "—")}</td>
-                <td class="num">${Number(r.qtdContada || 0)}</td>
-              </tr>
-            `).join("") || `<tr><td colspan="7" style="text-align:center;">Nenhum item para este filtro.</td></tr>`}
-          </tbody>
-        </table>
-      `;
-
-      const limpar = () => {
-        relatorioImpressao.innerHTML = "";
-        window.removeEventListener("afterprint", limpar);
-      };
-      window.addEventListener("afterprint", limpar);
-      window.print();
     }
 
     function openForm(item = null) {
